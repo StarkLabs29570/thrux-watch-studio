@@ -102,7 +102,8 @@ fun EditorScreen(
     showCircularMask: Boolean,
     batteryPercent: Int?,
     transferProgress: DirectTransferProgress = DirectTransferProgress.Idle,
-    onPushDirectToWatch: (WatchFaceDesign) -> Unit = {}
+    onPushDirectToWatch: (WatchFaceDesign) -> Unit = {},
+    onPushCustomDialBin: (WatchFaceDesign) -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -273,7 +274,7 @@ fun EditorScreen(
             )
         }
 
-        // Direct BLE Push + Wallpaper-only actions
+        // Direct Custom Dial (.bin) Push + Wallpaper-only actions
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -284,23 +285,30 @@ fun EditorScreen(
             val isTransferring = transferProgress is DirectTransferProgress.Preparing ||
                 transferProgress is DirectTransferProgress.Transferring
             Button(
-                onClick = { onPushDirectToWatch(state.design) },
+                onClick = { onPushCustomDialBin(state.design) },
                 enabled = !isTransferring,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AccentCyan,
                     contentColor = VoidBlack
                 ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Outlined.BluetoothConnected, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isTransferring) "Sending…" else "Push to Watch", maxLines = 1)
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(if (isTransferring) "Sending…" else "Push Custom Face", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { onPushDirectToWatch(state.design) },
+                enabled = !isTransferring,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text("BG Only", maxLines = 1)
             }
             FilterChip(
                 selected = wallpaperOnlyMode,
                 onClick = { wallpaperOnlyMode = !wallpaperOnlyMode },
-                label = { Text(if (wallpaperOnlyMode) "No Clock" else "Full View") }
+                label = { Text(if (wallpaperOnlyMode) "No Clock" else "Full") }
             )
             IconButton(
                 onClick = {
@@ -318,15 +326,6 @@ fun EditorScreen(
                 }
             ) {
                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Save to Gallery")
-            }
-            IconButton(
-                onClick = {
-                    if (!GalleryExportUtils.launchGoBoultFit(context)) {
-                        localBanner = "GOBOULT Fit (${GalleryExportUtils.GOBOULT_FIT_PACKAGE}) is not installed."
-                    }
-                }
-            ) {
-                Icon(Icons.Outlined.OpenInNew, contentDescription = "Open GOBOULT Fit")
             }
         }
 

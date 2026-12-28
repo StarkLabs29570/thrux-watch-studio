@@ -194,12 +194,126 @@ object MoYoungWallpaperTransfer {
         }
     }
 
-    fun buildStartCommand(totalBytes: Int): ByteArray {
+    fun buildStartCommand(totalBytes: Int, opcode: Int = 0x6E): ByteArray {
         val lenBytes = ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(totalBytes).array()
         return byteArrayOf(
-            0xFE.toByte(), 0xEA.toByte(), 0x20, 0x09, 0x6E,
+            0xFE.toByte(), 0xEA.toByte(), 0x20, 0x09, opcode.toByte(),
             lenBytes[0], lenBytes[1], lenBytes[2], lenBytes[3]
         )
+    }
+
+    /**
+     * Pushes a compiled custom watch-face .bin (custom font, exact X/Y clock position,
+     * optional day/date, and background) via the verified MOYOUNG-V2 0x74 protocol.
+     */
+    suspend fun pushCustomDialBin(
+        gattClient: BleGattClient,
+        binPayload: ByteArray,
+        onProgress: (DirectTransferProgress) -> Unit
+    ) {
+        try {
+            if (gattClient.session.value.connectionState != BleConnectionState.CONNECTED) {
+                onProgress(DirectTransferProgress.Failed("Watch is not connected over BLE. Open Device Manager and connect first."))
+                return
+            }
+            if (!gattClient.hasMoYoungTransferCharacteristics()) {
+                onProgress(DirectTransferProgress.Failed("Watch missing 0xFEE2 / 0xFEE3 / 0xFEE5 characteristics."))
+                return
+            }
+
+            onProgress(DirectTransferProgress.Preparing("Preparing custom dial channel (${binPayload.size / 1024} KB)…"))
+            val packetSize = gattClient.prepareMoYoungTransferChannel()
+            gattClient.drainFee3Queue()
+
+            // Verified 0x74 preamble from bt_hci_20261228_192843_d.cfa
+            val prepCmd = byteArrayOf(0xFE.toByte(), 0xEA.toByte(), 0x20, 0x06, 0xBA.toByte(), 0x01)
+            gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, prepCmd)
+            delay(180L)
+
+            val startCmd = buildStartCommand(binPayload.size, opcode = 0x74)
+            val startSent = gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, startCmd)
+            if (!startSent) {
+                onProgress(DirectTransferProgress.Failed("Failed to send 0x74 START command."))
+                return
+            }
+
+            onProgress(DirectTransferProgress.Preparing("Waiting for watch ready ACK (0x74)…"))
+            val startAck = waitForAck(gattClient, stage = "0x74 START ACK") { pkt ->
+                isOpcode(pkt, 0x74)
+            }
+            if (isCompleteOpcodeAck(startAck, 0x74)) {
+                val hex = startAck.joinToString("") { "%02x".format(it) }
+                onProgress(DirectTransferProgress.Failed("Watch rejected 0x74 START ($hex)."))
+                return
+            }
+            delay(35L)
+
+            val totalChunks = (binPayload.size + CHUNK_SIZE - 1) / CHUNK_SIZE
+            for (chunkIdx in 0 until totalChunks) {
+                val start = chunkIdx * CHUNK_SIZE
+                val end = minOf(start + CHUNK_SIZE, binPayload.size)
+
+                var pos = start
+                while (pos < end) {
+                    val pktEnd = minOf(pos + packetSize, end)
+                    val slice = binPayload.copyOfRange(pos, pktEnd)
+                    val ok = gattClient.writeDataPacketNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE5, slice)
+                    if (!ok) {
+                        onProgress(DirectTransferProgress.Failed("BLE write failed at chunk ${chunkIdx + 1}/$totalChunks."))
+                        return
+                    }
+                    pos = pktEnd
+                }
+
+                val pct = (((chunkIdx + 1).toFloat() / totalChunks) * 100f).toInt().coerceIn(0, 100)
+                onProgress(DirectTransferProgress.Transferring(pct, chunkIdx + 1, totalChunks))
+
+                val ack = waitForAck(gattClient, stage = "0x74 chunk ${chunkIdx + 1}/$totalChunks ACK") { pkt ->
+                    isOpcode(pkt, 0x74)
+                }
+                if (isCompleteOpcodeAck(ack, 0x74)) {
+                    if (chunkIdx < totalChunks - 1) {
+                        val hex = ack.joinToString("") { "%02x".format(it) }
+                        onProgress(DirectTransferProgress.Failed("Watch aborted custom dial at chunk ${chunkIdx + 1}/$totalChunks ($hex)."))
+                        return
+                    }
+                    break
+                }
+                if (chunkIdx == totalChunks - 1) {
+                    runCatching {
+                        waitForAck(gattClient, stage = "0x74 completion ACK") { pkt -> isCompleteOpcodeAck(pkt, 0x74) }
+                    }
+                } else {
+                    delay(30L)
+                }
+            }
+
+            onProgress(DirectTransferProgress.Preparing("Activating custom watch face (slot 7)…"))
+            val finishCmd = byteArrayOf(0xFE.toByte(), 0xEA.toByte(), 0x20, 0x09, 0x74, 0x00, 0x00, 0x00, 0x00)
+            gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, finishCmd)
+            delay(200L)
+
+            val switchSlotCmd = byteArrayOf(0xFE.toByte(), 0xEA.toByte(), 0x20, 0x06, 0x19, 0x07)
+            gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, switchSlotCmd)
+
+            onProgress(DirectTransferProgress.Success("Custom watch face (.bin) installed & activated on GOBOULT Watch RP!"))
+        } catch (err: Exception) {
+            onProgress(DirectTransferProgress.Failed("Custom dial error: ${err.message}"))
+        }
+    }
+
+    private fun isOpcode(pkt: ByteArray, opcode: Int): Boolean {
+        return pkt.size >= 5 &&
+            (pkt[0].toInt() and 0xFF) == 0xFE &&
+            (pkt[1].toInt() and 0xFF) == 0xEA &&
+            (pkt[4].toInt() and 0xFF) == (opcode and 0xFF)
+    }
+
+    private fun isCompleteOpcodeAck(pkt: ByteArray, opcode: Int): Boolean {
+        return isOpcode(pkt, opcode) &&
+            pkt.size >= 7 &&
+            (pkt[5].toInt() and 0xFF) == 0xFF &&
+            (pkt[6].toInt() and 0xFF) == 0xFF
     }
 
     private fun isWallpaperOpcode(pkt: ByteArray): Boolean {

@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.thrux.watchstudio.ble.DirectTransferProgress
+import com.thrux.watchstudio.ble.MoYoungDialBinCompiler
 import com.thrux.watchstudio.ble.MoYoungWallpaperTransfer
 import com.thrux.watchstudio.core.design.AccentPlatinum
 import com.thrux.watchstudio.core.design.Charcoal
@@ -168,6 +169,36 @@ class MainActivity : ComponentActivity() {
                                             )
                                         } finally {
                                             bmp.recycle()
+                                        }
+                                    }
+                                },
+                                onPushCustomDialBin = { design ->
+                                    scope.launch(Dispatchers.IO) {
+                                        transferProgress = DirectTransferProgress.Preparing("Compiling custom .bin watch face (font + X/Y)…")
+                                        val bgBmp = ImageExportUtils.renderToBitmap(
+                                            context = this@MainActivity,
+                                            design = design,
+                                            includeTimeOverlays = false,
+                                            applyCircularMask = true
+                                        )
+                                        val previewBmp = ImageExportUtils.renderToBitmap(
+                                            context = this@MainActivity,
+                                            design = design,
+                                            includeTimeOverlays = true,
+                                            applyCircularMask = true
+                                        )
+                                        try {
+                                            val binBytes = MoYoungDialBinCompiler.compile(design, bgBmp, previewBmp)
+                                            MoYoungWallpaperTransfer.pushCustomDialBin(
+                                                gattClient = app.bleGattClient,
+                                                binPayload = binBytes,
+                                                onProgress = { progress -> transferProgress = progress }
+                                            )
+                                        } catch (err: Exception) {
+                                            transferProgress = DirectTransferProgress.Failed("Compile error: ${err.message}")
+                                        } finally {
+                                            bgBmp.recycle()
+                                            previewBmp.recycle()
                                         }
                                     }
                                 }
