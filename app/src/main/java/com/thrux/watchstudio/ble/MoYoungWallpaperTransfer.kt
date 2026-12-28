@@ -112,7 +112,17 @@ object MoYoungWallpaperTransfer {
 
             // Wait for initial ACK (FE EA 20 07 6E 00 00) from FIFO channel — cannot be missed!
             onProgress(DirectTransferProgress.Preparing("Waiting for watch ready ACK (0xFEE3)…"))
-            waitForAck(gattClient, stage = "START ACK (chunk 0)") { pkt -> isWallpaperOpcode(pkt) }
+            val startAck = waitForAck(gattClient, stage = "START ACK (chunk 0)") { pkt -> isWallpaperOpcode(pkt) }
+            if (isCompleteAck(startAck)) {
+                val hex = startAck.joinToString("") { "%02x".format(it) }
+                gattClient.logTransfer("Watch aborted on START: $hex (pktSize=${packetSize}B)")
+                onProgress(
+                    DirectTransferProgress.Failed(
+                        "Watch aborted on START ($hex, pkt=${packetSize}B). Try pushing once more."
+                    )
+                )
+                return
+            }
             delay(35L) // Match captured delay between ACK and first 0xFEE5 packet
 
             val totalChunks = (payload.size + CHUNK_SIZE - 1) / CHUNK_SIZE

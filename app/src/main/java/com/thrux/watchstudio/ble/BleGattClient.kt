@@ -167,6 +167,10 @@ class BleGattClient(private val context: Context) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 negotiatedMtu = mtu
                 log("Negotiated MTU=$mtu (status=OK, max payload=${(mtu - 3).coerceAtLeast(20)} B)")
+            } else if (status == 14) {
+                // Watch already negotiated MTU=517 on connect; Android returns status=14 on duplicate requestMtu()
+                negotiatedMtu = 247
+                log("MTU already set by watch (status=14); using 244 B payload packets")
             } else {
                 log("MTU request failed (status=$status, keeping MTU=$negotiatedMtu)")
             }

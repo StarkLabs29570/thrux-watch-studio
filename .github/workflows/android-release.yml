@@ -45,29 +45,29 @@ jobs:
 
       - name: Prepare APK artifact
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.3-debug.apk
-          ls -lh ThruxWatchStudio-v3.0.3-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.4-debug.apk
+          ls -lh ThruxWatchStudio-v3.0.4-debug.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: ThruxWatchStudio-debug-apk
-          path: ThruxWatchStudio-v3.0.3-debug.apk
+          path: ThruxWatchStudio-v3.0.4-debug.apk
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.3' }}
-          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.3' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.4' }}
+          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.4' }}
           body: |
-            Automated build of **Thrux Watch Studio v3.0.3** for Android (minSdk 26 / targetSdk 35).
+            Automated build of **Thrux Watch Studio v3.0.4** for Android (minSdk 26 / targetSdk 35).
 
-            ### Fixes in v3.0.3
-            - Requests **MTU 517** (matching Android 14+ & GOBOULT Fit) instead of 247, and logs the exact `MTU`, `status`, `packetSize`, and first `0xFEE5` packet length/result.
-            - Detects premature watch abort packets (`feea20096effff0000`) immediately instead of treating them as a chunk ACK and hanging for 10 seconds.
+            ### Fixes in v3.0.4 (Root Cause Fixed!)
+            - Fixed **`status=14` MTU bug**: the watch already negotiates `MTU=517` on connect, so Android returns `status=14` on a duplicate `requestMtu(517)`. Previously this left `packetSize` stuck at **20 bytes** (410 packets/chunk → watch timeout). Now it uses **244-byte packets** matching the captured GOBOULT Fit HCI log (34 packets/chunk).
+            - Added immediate rejection check on `START ACK` so a premature `feea20096effff0000` abort fails fast instead of sending chunk 0.
 
             ### Included Asset
-            - `ThruxWatchStudio-v3.0.3-debug.apk` — Installable debug APK built from source.
-          files: ThruxWatchStudio-v3.0.3-debug.apk
+            - `ThruxWatchStudio-v3.0.4-debug.apk` — Installable debug APK built from source.
+          files: ThruxWatchStudio-v3.0.4-debug.apk
           draft: false
           prerelease: false
