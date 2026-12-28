@@ -11,11 +11,11 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 enum class ExportFormat(val label: String, val extension: String, val mimeType: String) {
-    PNG_FULL("360×360 PNG (Full Preview)", "png", "image/png"),
-    PNG_WALLPAPER("360×360 PNG (GOBOULT Fit Wallpaper)", "png", "image/png"),
-    JPEG_WALLPAPER("360×360 JPEG (GOBOULT Fit Wallpaper)", "jpg", "image/jpeg"),
+    PNG_WALLPAPER("360×360 PNG Wallpaper (No Clock — GOBOULT Fit)", "png", "image/png"),
+    JPEG_WALLPAPER("360×360 JPEG Wallpaper (No Clock — GOBOULT Fit)", "jpg", "image/jpeg"),
     JSON_PROJECT("Theme Project (.json)", "json", "application/json"),
-    TWS_BUNDLE("Studio Bundle (.tws zip)", "tws", "application/zip")
+    TWS_BUNDLE("Studio Bundle (.tws zip)", "tws", "application/zip"),
+    PNG_FULL("360×360 PNG (Full Static Preview w/ Clock)", "png", "image/png")
 }
 
 class ThemeExportManager(

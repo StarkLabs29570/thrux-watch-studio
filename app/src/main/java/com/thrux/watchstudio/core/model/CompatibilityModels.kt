@@ -41,6 +41,15 @@ object ThruxCompatibilityCatalog {
         ),
         CompatibilityItem(
             category = "GOBOULT Fit Integration",
+            title = "Companion Platform (Crrepa / MoYoung)",
+            status = SupportStatus.CONFIRMED,
+            detail = "Official Android package ID is com.crrepa.band.boultfit, built on the Shenzhen Crrepa " +
+                "white-label ecosystem (same platform family as Da Fit). Use \"Copy Full GATT Report\" in Device Manager " +
+                "to confirm your watch's exact service UUIDs.",
+            evidence = "Verified Android package identifier com.crrepa.band.boultfit."
+        ),
+        CompatibilityItem(
+            category = "GOBOULT Fit Integration",
             title = "Cloud Watch Face Downloads",
             status = SupportStatus.CONFIRMED,
             detail = "290+ cloud dials managed internally inside GOBOULT Fit over proprietary BLE transfer.",

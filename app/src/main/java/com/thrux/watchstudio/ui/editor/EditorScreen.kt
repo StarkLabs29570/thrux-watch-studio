@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Undo
@@ -37,12 +39,15 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -63,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thrux.watchstudio.core.design.AccentCyan
+import com.thrux.watchstudio.core.design.AccentPlatinum
 import com.thrux.watchstudio.core.design.Charcoal
 import com.thrux.watchstudio.core.design.HairlineBorder
 import com.thrux.watchstudio.core.design.PanelCard
@@ -74,6 +80,7 @@ import com.thrux.watchstudio.core.design.VoidBlack
 import com.thrux.watchstudio.core.model.FontChoice
 import com.thrux.watchstudio.core.model.LayerType
 import com.thrux.watchstudio.core.model.ThemeCategory
+import com.thrux.watchstudio.core.util.GalleryExportUtils
 import com.thrux.watchstudio.data.export.ExportFormat
 
 private val swatchPalette = listOf(
@@ -96,6 +103,8 @@ fun EditorScreen(
     var activeTab by remember { mutableStateOf(0) } // 0=Add, 1=Layers, 2=Style
     var showExportMenu by remember { mutableStateOf(false) }
     var pendingFormat by remember { mutableStateOf(ExportFormat.PNG_WALLPAPER) }
+    var wallpaperOnlyMode by remember { mutableStateOf(false) }
+    var localBanner by remember { mutableStateOf<String?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -119,9 +128,11 @@ fun EditorScreen(
         }
     }
 
-    if (state.statusMessage != null) {
-        LaunchedEffect(state.statusMessage) {
-            kotlinx.coroutines.delay(2600)
+    val bannerText = localBanner ?: state.statusMessage
+    if (bannerText != null) {
+        LaunchedEffect(bannerText) {
+            kotlinx.coroutines.delay(3200)
+            localBanner = null
             viewModel.clearStatusMessage()
         }
     }
@@ -141,6 +152,7 @@ fun EditorScreen(
                         modifier = Modifier.size(260.dp),
                         showCircularMask = showCircularMask,
                         liveClock = true,
+                        showDynamicOverlays = !wallpaperOnlyMode,
                         batteryPercent = batteryPercent
                     )
                 }
@@ -214,7 +226,7 @@ fun EditorScreen(
             }
         }
 
-        state.statusMessage?.let { msg ->
+        bannerText?.let { msg ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,20 +248,73 @@ fun EditorScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(top = 6.dp, bottom = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             WatchFaceCanvas(
                 design = state.design,
-                modifier = Modifier.size(248.dp),
+                modifier = Modifier.size(228.dp),
                 selectedLayerId = state.selectedLayerId,
                 showCircularMask = showCircularMask,
                 interactive = true,
                 liveClock = true,
+                showDynamicOverlays = !wallpaperOnlyMode,
                 batteryPercent = batteryPercent,
                 onSelectLayer = viewModel::selectLayer,
                 onDragLayer = viewModel::updateLayerPosition
             )
+        }
+
+        // Wallpaper-only quick actions (avoids frozen clock time baked into the image)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = wallpaperOnlyMode,
+                onClick = { wallpaperOnlyMode = !wallpaperOnlyMode },
+                label = { Text(if (wallpaperOnlyMode) "No Clock" else "Full View") }
+            )
+            Button(
+                onClick = {
+                    val result = GalleryExportUtils.saveWallpaperToGallery(
+                        context = context,
+                        design = state.design,
+                        includeClockOverlays = false
+                    )
+                    localBanner = result.fold(
+                        onSuccess = {
+                            "Saved clean 360×360 wallpaper (no frozen clock) to Pictures/ThruxWatchStudio!"
+                        },
+                        onFailure = { err -> "Save failed: ${err.message}" }
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentPlatinum,
+                    contentColor = VoidBlack
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("Save to Gallery", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    if (!GalleryExportUtils.launchGoBoultFit(context)) {
+                        localBanner = "GOBOULT Fit (${GalleryExportUtils.GOBOULT_FIT_PACKAGE}) is not installed on this phone."
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Fit", maxLines = 1)
+            }
         }
 
         // Sub-panel tabs

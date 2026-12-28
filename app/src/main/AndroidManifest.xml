@@ -29,6 +29,11 @@
         android:name="android.hardware.bluetooth_le"
         android:required="false" />
 
+    <!-- Android 11+ package visibility for launching GOBOULT Fit -->
+    <queries>
+        <package android:name="com.crrepa.band.boultfit" />
+    </queries>
+
     <application
         android:name=".ThruxApplication"
         android:allowBackup="true"

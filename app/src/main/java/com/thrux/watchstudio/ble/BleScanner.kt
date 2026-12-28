@@ -2,6 +2,7 @@ package com.thrux.watchstudio.ble
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -24,6 +25,9 @@ class BleScanner(private val context: Context) {
 
     private val _scanError = MutableStateFlow<String?>(null)
     val scanError: StateFlow<String?> = _scanError.asStateFlow()
+
+    private val _knownDevices = MutableStateFlow<List<ScannedBleDevice>>(emptyList())
+    val knownDevices: StateFlow<List<ScannedBleDevice>> = _knownDevices.asStateFlow()
 
     private val deviceMap = linkedMapOf<String, ScannedBleDevice>()
     private val hints = SupportedWatchProfiles.GOBOULT_THRUX.expectedBtNameHints
@@ -107,5 +111,49 @@ class BleScanner(private val context: Context) {
         val scanner = bluetoothManager?.adapter?.bluetoothLeScanner
         runCatching { scanner?.stopScan(callback) }
         _isScanning.value = false
+    }
+
+    /**
+     * Lists already-paired (bonded) and currently GATT-connected devices so users can
+     * connect to their GOBOULT Thrux without unpairing or waiting for BLE advertisements.
+     */
+    @SuppressLint("MissingPermission")
+    fun refreshKnownDevices() {
+        if (!BlePermissions.hasConnectPermission(context)) {
+            _knownDevices.value = emptyList()
+            return
+        }
+        val manager = bluetoothManager ?: return
+        val adapter = manager.adapter ?: return
+        val combined = linkedMapOf<String, ScannedBleDevice>()
+
+        runCatching {
+            manager.getConnectedDevices(BluetoothProfile.GATT).forEach { device ->
+                val name = device.name?.takeIf { it.isNotBlank() } ?: "Connected GATT Device"
+                combined[device.address] = ScannedBleDevice(
+                    address = device.address,
+                    name = name,
+                    rssi = 0,
+                    isLikelyThrux = hints.any { name.contains(it, ignoreCase = true) }
+                )
+            }
+        }
+        runCatching {
+            adapter.bondedDevices?.forEach { device ->
+                if (!combined.containsKey(device.address)) {
+                    val name = device.name?.takeIf { it.isNotBlank() } ?: "Paired Device"
+                    combined[device.address] = ScannedBleDevice(
+                        address = device.address,
+                        name = name,
+                        rssi = 0,
+                        isLikelyThrux = hints.any { name.contains(it, ignoreCase = true) }
+                    )
+                }
+            }
+        }
+
+        _knownDevices.value = combined.values.sortedWith(
+            compareByDescending<ScannedBleDevice> { it.isLikelyThrux }.thenBy { it.name }
+        )
     }
 }

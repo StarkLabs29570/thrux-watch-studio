@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
                 val isScanning by app.bleScanner.isScanning.collectAsStateWithLifecycle()
                 val scanError by app.bleScanner.scanError.collectAsStateWithLifecycle()
+                val knownDevices by app.bleScanner.knownDevices.collectAsStateWithLifecycle()
                 val scannedDevices by app.bleScanner.devices.collectAsStateWithLifecycle()
                 val bleState by app.bleGattClient.session.collectAsStateWithLifecycle()
 
@@ -195,14 +196,22 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(AppDestination.DEVICE.route) {
+                            LaunchedEffect(Unit) {
+                                app.bleScanner.refreshKnownDevices()
+                            }
                             DeviceManagerScreen(
                                 isScanning = isScanning,
                                 scanError = scanError,
+                                knownDevices = knownDevices,
                                 scannedDevices = scannedDevices,
                                 bleState = bleState,
                                 selectedDesign = selectedDesign,
-                                onStartScan = { app.bleScanner.startScan() },
+                                onStartScan = {
+                                    app.bleScanner.refreshKnownDevices()
+                                    app.bleScanner.startScan()
+                                },
                                 onStopScan = { app.bleScanner.stopScan() },
+                                onRefreshKnown = { app.bleScanner.refreshKnownDevices() },
                                 onConnect = { device ->
                                     app.bleScanner.stopScan()
                                     scope.launch { app.preferences.saveLastDevice(device.name, device.address) }

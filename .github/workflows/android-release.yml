@@ -45,28 +45,31 @@ jobs:
 
       - name: Prepare APK artifact
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v1.0.0-debug.apk
-          ls -lh ThruxWatchStudio-v1.0.0-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v2.0.0-debug.apk
+          ls -lh ThruxWatchStudio-v2.0.0-debug.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: ThruxWatchStudio-debug-apk
-          path: ThruxWatchStudio-v1.0.0-debug.apk
+          path: ThruxWatchStudio-v2.0.0-debug.apk
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
-          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.0.0' }}
+          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.0.0' }}
           body: |
-            Automated build of **Thrux Watch Studio** for Android (minSdk 26 / targetSdk 35).
+            Automated build of **Thrux Watch Studio v2.0.0** for Android (minSdk 26 / targetSdk 35).
+
+            ### What's New in v2.0.0
+            - **No More Frozen Clock Export:** Prominent **Save to Gallery** button saves a clean 360×360 PNG wallpaper (clock/date/battery stripped) straight to `Pictures/ThruxWatchStudio`, plus a live **No Clock / Full View** preview toggle.
+            - **One-Tap GOBOULT Fit Launcher:** Launches `com.crrepa.band.boultfit` directly from the Editor after saving your wallpaper.
+            - **Paired & Connected Devices:** Device Manager now lists already-paired and GATT-connected watches without needing to unpair or force-stop.
+            - **Copy Full GATT Report:** One-tap clipboard dump of all discovered UUIDs and `0x180A` device info to verify exact Crrepa/MoYoung watch-face protocol support on your physical unit.
 
             ### Included Asset
-            - `ThruxWatchStudio-v1.0.0-debug.apk` — Installable debug APK built from source.
-
-            ### GOBOULT Thrux Note
-            Export your design as a **360×360 PNG/JPEG (GOBOULT Fit Wallpaper)** and import it via **GOBOULT Fit → Device → Dial Library → Custom / DIY Watch Face**. Direct BLE watch-face pushing is intentionally blocked because the watch uses a closed proprietary protocol.
-          files: ThruxWatchStudio-v1.0.0-debug.apk
+            - `ThruxWatchStudio-v2.0.0-debug.apk` — Installable debug APK built from source.
+          files: ThruxWatchStudio-v2.0.0-debug.apk
           draft: false
           prerelease: false

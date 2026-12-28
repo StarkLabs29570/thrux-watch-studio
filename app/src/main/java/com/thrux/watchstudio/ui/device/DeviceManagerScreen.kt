@@ -1,5 +1,8 @@
 package com.thrux.watchstudio.ui.device
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BluetoothSearching
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,23 +70,27 @@ import com.thrux.watchstudio.core.model.WatchFaceDesign
 fun DeviceManagerScreen(
     isScanning: Boolean,
     scanError: String?,
+    knownDevices: List<ScannedBleDevice>,
     scannedDevices: List<ScannedBleDevice>,
     bleState: BleSessionState,
     selectedDesign: WatchFaceDesign?,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
+    onRefreshKnown: () -> Unit,
     onConnect: (ScannedBleDevice) -> Unit,
     onDisconnect: () -> Unit,
     onReadCharacteristic: (String) -> Unit
 ) {
     val context = LocalContext.current
     var permissionMessage by remember { mutableStateOf<String?>(null) }
+    var copiedMessage by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
             permissionMessage = null
+            onRefreshKnown()
             onStartScan()
         } else {
             permissionMessage = "Bluetooth permission denied. Grant permission in Android Settings to scan BLE devices."
@@ -206,6 +214,61 @@ fun DeviceManagerScreen(
                     InfoRow("Firmware Rev", bleState.deviceInfo.firmwareRevision ?: "Not exposed")
                     InfoRow("Software Rev", bleState.deviceInfo.softwareRevision ?: "Not exposed")
                     InfoRow("Battery (0x2A19)", bleState.deviceInfo.batteryLevelPercent?.let { "$it%" } ?: "Not exposed")
+                    if (bleState.services.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val report = buildGattReport(bleState)
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Thrux GATT Report", report))
+                                copiedMessage = "Copied full GATT report (${bleState.services.size} services) to clipboard."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy Full GATT Report")
+                        }
+                        copiedMessage?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.labelSmall, color = StatusConfirmed)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Paired & already-connected devices
+        if (knownDevices.isNotEmpty()) {
+            item { SectionHeader(title = "Paired & Connected (${knownDevices.size})") }
+            items(knownDevices, key = { "known-${it.address}" }) { device ->
+                Surface(
+                    onClick = { onConnect(device) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Charcoal,
+                    border = BorderStroke(
+                        1.dp,
+                        if (device.isLikelyThrux) AccentCyan else HairlineBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(device.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                if (device.isLikelyThrux) StatusBadge("Thrux Match", AccentCyan)
+                            }
+                            Text(device.address, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+                        }
+                        StatusBadge("Paired", StatusConfirmed)
+                    }
                 }
             }
         }
@@ -340,5 +403,25 @@ private fun InfoRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = TextTertiary)
         Text(value, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+    }
+}
+
+private fun buildGattReport(state: BleSessionState): String = buildString {
+    appendLine("Thrux Watch Studio v2.0.0 — GATT Report")
+    appendLine("Device: ${state.connectedName ?: "Unknown"} (${state.connectedAddress ?: "N/A"})")
+    appendLine("Manufacturer: ${state.deviceInfo.manufacturer ?: "N/A"}")
+    appendLine("Model: ${state.deviceInfo.modelNumber ?: "N/A"}")
+    appendLine("Hardware Rev: ${state.deviceInfo.hardwareRevision ?: "N/A"}")
+    appendLine("Firmware Rev: ${state.deviceInfo.firmwareRevision ?: "N/A"}")
+    appendLine("Software Rev: ${state.deviceInfo.softwareRevision ?: "N/A"}")
+    appendLine("Battery: ${state.deviceInfo.batteryLevelPercent?.let { "$it%" } ?: "N/A"}")
+    appendLine("Services (${state.services.size}):")
+    state.services.forEach { svc ->
+        appendLine("  - ${svc.uuid} [${svc.label}]")
+        svc.characteristics.forEach { ch ->
+            val props = ch.properties.joinToString(",")
+            val value = ch.lastReadValue?.let { " = $it" } ?: ""
+            appendLine("      * ${ch.uuid} ($props)$value")
+        }
     }
 }

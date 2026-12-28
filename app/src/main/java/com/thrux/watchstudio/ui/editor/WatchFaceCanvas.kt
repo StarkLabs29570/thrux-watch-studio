@@ -61,6 +61,7 @@ fun WatchFaceCanvas(
     showCircularMask: Boolean = true,
     interactive: Boolean = false,
     liveClock: Boolean = true,
+    showDynamicOverlays: Boolean = true,
     batteryPercent: Int? = null,
     onSelectLayer: ((String?) -> Unit)? = null,
     onDragLayer: ((layerId: String, newX: Float, newY: Float) -> Unit)? = null
@@ -154,6 +155,7 @@ fun WatchFaceCanvas(
 
             for (layer in design.layers) {
                 if (!layer.visible) continue
+                if (!showDynamicOverlays && isDynamicOverlayLayer(layer.type)) continue
                 val primary = Color(layer.colorHex).copy(alpha = layer.opacity.coerceIn(0f, 1f))
                 val secondary = Color(layer.secondaryColorHex).copy(alpha = layer.opacity.coerceIn(0f, 1f))
                 val cx = layer.x * scale
@@ -365,6 +367,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLayerText(
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         canvas.nativeCanvas.drawText(text, cx, baseline, paint)
     }
+}
+
+private fun isDynamicOverlayLayer(type: LayerType): Boolean {
+    return type == LayerType.DIGITAL_CLOCK ||
+        type == LayerType.ANALOG_CLOCK ||
+        type == LayerType.DATE_TEXT ||
+        type == LayerType.DAY_TEXT ||
+        type == LayerType.BATTERY_INDICATOR
 }
 
 private fun findTopLayerAt(layers: List<WatchFaceLayer>, x: Float, y: Float): WatchFaceLayer? {
