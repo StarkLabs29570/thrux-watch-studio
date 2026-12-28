@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.BluetoothConnected
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Image
@@ -46,6 +47,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -67,12 +69,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thrux.watchstudio.ble.DirectTransferProgress
 import com.thrux.watchstudio.core.design.AccentCyan
 import com.thrux.watchstudio.core.design.AccentPlatinum
 import com.thrux.watchstudio.core.design.Charcoal
 import com.thrux.watchstudio.core.design.HairlineBorder
 import com.thrux.watchstudio.core.design.PanelCard
 import com.thrux.watchstudio.core.design.SectionHeader
+import com.thrux.watchstudio.core.design.StatusConfirmed
+import com.thrux.watchstudio.core.design.StatusUnsupported
 import com.thrux.watchstudio.core.design.TextPrimary
 import com.thrux.watchstudio.core.design.TextSecondary
 import com.thrux.watchstudio.core.design.TextTertiary
@@ -80,6 +85,7 @@ import com.thrux.watchstudio.core.design.VoidBlack
 import com.thrux.watchstudio.core.model.FontChoice
 import com.thrux.watchstudio.core.model.LayerType
 import com.thrux.watchstudio.core.model.ThemeCategory
+import com.thrux.watchstudio.core.model.WatchFaceDesign
 import com.thrux.watchstudio.core.util.GalleryExportUtils
 import com.thrux.watchstudio.data.export.ExportFormat
 
@@ -94,7 +100,9 @@ private val swatchPalette = listOf(
 fun EditorScreen(
     viewModel: EditorViewModel,
     showCircularMask: Boolean,
-    batteryPercent: Int?
+    batteryPercent: Int?,
+    transferProgress: DirectTransferProgress = DirectTransferProgress.Idle,
+    onPushDirectToWatch: (WatchFaceDesign) -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -265,7 +273,7 @@ fun EditorScreen(
             )
         }
 
-        // Wallpaper-only quick actions (avoids frozen clock time baked into the image)
+        // Direct BLE Push + Wallpaper-only actions
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -273,12 +281,28 @@ fun EditorScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val isTransferring = transferProgress is DirectTransferProgress.Preparing ||
+                transferProgress is DirectTransferProgress.Transferring
+            Button(
+                onClick = { onPushDirectToWatch(state.design) },
+                enabled = !isTransferring,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentCyan,
+                    contentColor = VoidBlack
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Outlined.BluetoothConnected, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (isTransferring) "Sending…" else "Push to Watch", maxLines = 1)
+            }
             FilterChip(
                 selected = wallpaperOnlyMode,
                 onClick = { wallpaperOnlyMode = !wallpaperOnlyMode },
                 label = { Text(if (wallpaperOnlyMode) "No Clock" else "Full View") }
             )
-            Button(
+            IconButton(
                 onClick = {
                     val result = GalleryExportUtils.saveWallpaperToGallery(
                         context = context,
@@ -287,34 +311,64 @@ fun EditorScreen(
                     )
                     localBanner = result.fold(
                         onSuccess = {
-                            "Saved clean 360×360 wallpaper (no frozen clock) to Pictures/ThruxWatchStudio!"
+                            "Saved clean 360×360 wallpaper to Pictures/ThruxWatchStudio!"
                         },
                         onFailure = { err -> "Save failed: ${err.message}" }
                     )
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentPlatinum,
-                    contentColor = VoidBlack
-                ),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f)
+                }
             ) {
-                Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("Save to Gallery", maxLines = 1)
+                Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Save to Gallery")
             }
-            OutlinedButton(
+            IconButton(
                 onClick = {
                     if (!GalleryExportUtils.launchGoBoultFit(context)) {
-                        localBanner = "GOBOULT Fit (${GalleryExportUtils.GOBOULT_FIT_PACKAGE}) is not installed on this phone."
+                        localBanner = "GOBOULT Fit (${GalleryExportUtils.GOBOULT_FIT_PACKAGE}) is not installed."
                     }
-                },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                }
             ) {
-                Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Fit", maxLines = 1)
+                Icon(Icons.Outlined.OpenInNew, contentDescription = "Open GOBOULT Fit")
             }
+        }
+
+        // Live transfer progress bar
+        when (transferProgress) {
+            is DirectTransferProgress.Preparing -> {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentCyan)
+                    Text(transferProgress.message, style = MaterialTheme.typography.labelSmall, color = AccentCyan)
+                }
+            }
+            is DirectTransferProgress.Transferring -> {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+                    LinearProgressIndicator(
+                        progress = { transferProgress.percent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AccentCyan
+                    )
+                    Text(
+                        "Uploading directly via 0xFEE5: ${transferProgress.percent}% (chunk ${transferProgress.chunk}/${transferProgress.totalChunks})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentCyan
+                    )
+                }
+            }
+            is DirectTransferProgress.Success -> {
+                Text(
+                    transferProgress.message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusConfirmed,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
+            is DirectTransferProgress.Failed -> {
+                Text(
+                    transferProgress.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusUnsupported,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
+            DirectTransferProgress.Idle -> Unit
         }
 
         // Sub-panel tabs

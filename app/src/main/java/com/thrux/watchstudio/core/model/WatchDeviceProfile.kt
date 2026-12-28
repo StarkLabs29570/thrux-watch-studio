@@ -26,14 +26,15 @@ object SupportedWatchProfiles {
         displayName = "GOBOULT Thrux",
         manufacturer = "GoBoult (Boult)",
         companionApp = "GOBOULT Fit",
-        expectedBtNameHints = listOf("Smartwatch RP", "Thrux", "Boult", "GOBOULT"),
+        expectedBtNameHints = listOf("GOBOULT Watch RP", "Smartwatch RP", "Thrux", "Boult", "GOBOULT"),
         widthPx = 360,
         heightPx = 360,
         isCircular = true,
         bluetoothVersion = "Bluetooth 5.2 (Dual-mode: BLE + Calling)",
-        directWatchFaceTransferSupported = false,
-        notes = "Official customisation path uses GOBOULT Fit gallery photo import (JPEG/PNG). " +
-            "No public third-party watch-face API or binary (.bin) SDK is documented."
+        directWatchFaceTransferSupported = true,
+        notes = "Verified via live HCI capture on MOYOUNG-V2 / firmware JLQFNGCCGNSSOAR1.1 (MOY-BT02-2.0.0). " +
+            "Supports direct BLE wallpaper push over 0xFEEA (0xFEE2 command / 0xFEE3 notify / 0xFEE5 bulk data, " +
+            "360×360 + 200×200 Big-Endian RGB565)."
     )
 
     val all: List<WatchDeviceProfile> = listOf(GOBOULT_THRUX)

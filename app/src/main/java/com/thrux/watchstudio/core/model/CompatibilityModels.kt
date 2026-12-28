@@ -73,11 +73,11 @@ object ThruxCompatibilityCatalog {
         ),
         CompatibilityItem(
             category = "Direct Transfer",
-            title = "Direct BLE Watch-Face Push",
-            status = SupportStatus.UNSUPPORTED,
-            detail = "Disabled intentionally to prevent bricking or unverified packet writes. " +
-                "Use Export (360×360 PNG/JPEG) → import inside GOBOULT Fit.",
-            evidence = "No documented or authenticated transfer protocol."
+            title = "Direct BLE Wallpaper Push (0xFEEA)",
+            status = SupportStatus.CONFIRMED,
+            detail = "Verified from live HCI snoop capture on GOBOULT Watch RP (MOYOUNG-V2, JLQFNGCCGNSSOAR1.1, " +
+                "MOY-BT02-2.0.0). Sends 339,200 bytes (360×360 + 200×200 Big-Endian RGB565) via 0xFEE2/0xFEE3/0xFEE5.",
+            evidence = "Live btsnoop_hci.log packet capture & RGB565 verification (2026-12-28)."
         ),
         CompatibilityItem(
             category = "System & Firmware",

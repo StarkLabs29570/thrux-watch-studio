@@ -24,12 +24,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.thrux.watchstudio.ble.DirectTransferProgress
+import com.thrux.watchstudio.ble.MoYoungWallpaperTransfer
 import com.thrux.watchstudio.core.design.AccentPlatinum
 import com.thrux.watchstudio.core.design.Charcoal
 import com.thrux.watchstudio.core.design.Obsidian
 import com.thrux.watchstudio.core.design.TextTertiary
 import com.thrux.watchstudio.core.design.ThruxWatchStudioTheme
 import com.thrux.watchstudio.core.design.VoidBlack
+import com.thrux.watchstudio.core.util.ImageExportUtils
 import com.thrux.watchstudio.data.repository.AppSettings
 import com.thrux.watchstudio.ui.compatibility.CompatibilityScreen
 import com.thrux.watchstudio.ui.dashboard.DashboardScreen
@@ -39,6 +42,7 @@ import com.thrux.watchstudio.ui.editor.EditorViewModel
 import com.thrux.watchstudio.ui.library.LibraryScreen
 import com.thrux.watchstudio.ui.navigation.AppDestination
 import com.thrux.watchstudio.ui.settings.SettingsScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -67,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 val bleState by app.bleGattClient.session.collectAsStateWithLifecycle()
 
                 var libraryMessage by remember { mutableStateOf<String?>(null) }
+                var transferProgress by remember { mutableStateOf<DirectTransferProgress>(DirectTransferProgress.Idle) }
 
                 val editorViewModel: EditorViewModel = viewModel(
                     factory = EditorViewModel.Factory(app.repository, app.exportManager)
@@ -144,7 +149,28 @@ class MainActivity : ComponentActivity() {
                             EditorScreen(
                                 viewModel = editorViewModel,
                                 showCircularMask = settings.showCircularMask,
-                                batteryPercent = bleState.deviceInfo.batteryLevelPercent
+                                batteryPercent = bleState.deviceInfo.batteryLevelPercent,
+                                transferProgress = transferProgress,
+                                onPushDirectToWatch = { design ->
+                                    scope.launch(Dispatchers.IO) {
+                                        transferProgress = DirectTransferProgress.Preparing("Rendering 360×360 clean wallpaper…")
+                                        val bmp = ImageExportUtils.renderToBitmap(
+                                            context = this@MainActivity,
+                                            design = design,
+                                            includeTimeOverlays = false,
+                                            applyCircularMask = true
+                                        )
+                                        try {
+                                            MoYoungWallpaperTransfer.pushWallpaper(
+                                                gattClient = app.bleGattClient,
+                                                source360 = bmp,
+                                                onProgress = { progress -> transferProgress = progress }
+                                            )
+                                        } finally {
+                                            bmp.recycle()
+                                        }
+                                    }
+                                }
                             )
                         }
 
