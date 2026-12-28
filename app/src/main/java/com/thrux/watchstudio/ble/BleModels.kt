@@ -54,6 +54,8 @@ object KnownGattUuids {
     const val DEVICE_INFORMATION = "0000180a-0000-1000-8000-00805f9b34fb"
     const val BATTERY_SERVICE = "0000180f-0000-1000-8000-00805f9b34fb"
     const val HEART_RATE_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb"
+    const val MOYOUNG_VENDOR_SERVICE = "0000feea-0000-1000-8000-00805f9b34fb"
+    const val MOYOUNG_AUX_SERVICE = "0000fee7-0000-1000-8000-00805f9b34fb"
 
     const val CHAR_MANUFACTURER = "00002a29-0000-1000-8000-00805f9b34fb"
     const val CHAR_MODEL = "00002a24-0000-1000-8000-00805f9b34fb"
@@ -64,12 +66,21 @@ object KnownGattUuids {
     const val CHAR_BATTERY_LEVEL = "00002a19-0000-1000-8000-00805f9b34fb"
     const val CHAR_DEVICE_NAME = "00002a00-0000-1000-8000-00805f9b34fb"
 
+    const val CHAR_MOYOUNG_FEE1 = "0000fee1-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MOYOUNG_FEE2 = "0000fee2-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MOYOUNG_FEE3 = "0000fee3-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MOYOUNG_FEE4 = "0000fee4-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MOYOUNG_FEE5 = "0000fee5-0000-1000-8000-00805f9b34fb"
+    const val CHAR_MOYOUNG_FEE6 = "0000fee6-0000-1000-8000-00805f9b34fb"
+
     fun serviceLabel(uuid: String): String = when (uuid.lowercase()) {
         GENERIC_ACCESS -> "Generic Access (0x1800)"
         GENERIC_ATTRIBUTE -> "Generic Attribute (0x1801)"
         DEVICE_INFORMATION -> "Device Information (0x180A)"
         BATTERY_SERVICE -> "Battery Service (0x180F)"
         HEART_RATE_SERVICE -> "Heart Rate (0x180D)"
+        MOYOUNG_VENDOR_SERVICE -> "MoYoung V2 Control & Data (0xFEEA)"
+        MOYOUNG_AUX_SERVICE -> "MoYoung / Auxiliary (0xFEE7)"
         else -> "Vendor / Custom Service"
     }
 
@@ -82,6 +93,12 @@ object KnownGattUuids {
         CHAR_FIRMWARE_REV -> "Firmware Revision (0x2A26)"
         CHAR_SOFTWARE_REV -> "Software Revision (0x2A28)"
         CHAR_BATTERY_LEVEL -> "Battery Level (0x2A19)"
+        CHAR_MOYOUNG_FEE1 -> "MoYoung Read/Notify (0xFEE1)"
+        CHAR_MOYOUNG_FEE2 -> "MoYoung Command Write (0xFEE2)"
+        CHAR_MOYOUNG_FEE3 -> "MoYoung Response Notify (0xFEE3)"
+        CHAR_MOYOUNG_FEE4 -> "MoYoung Status Read (0xFEE4)"
+        CHAR_MOYOUNG_FEE5 -> "MoYoung Bulk/Data Write (0xFEE5)"
+        CHAR_MOYOUNG_FEE6 -> "MoYoung Aux Write (0xFEE6)"
         else -> "Custom Characteristic"
     }
 }

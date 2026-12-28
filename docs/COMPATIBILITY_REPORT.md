@@ -14,10 +14,15 @@
 | Display size & shape | Confirmed | 1.39-inch round HD display, Always-On Display (AOD), working crown button |
 | Resolution | Confirmed | **360 × 360 pixels** (~366 PPI, ~350 nits peak) |
 | Bluetooth | Confirmed | Dual-mode **Bluetooth 5.2** (BLE for companion app sync + Classic BT for calling) |
-| Pairing name | Reported in manuals | Advertises as **`Smartwatch RP`** during setup (verify on your physical unit) |
-| Sensors / Features | Confirmed | Heart rate, SpO2, blood pressure, sleep, 123+ sports modes, built-in GPS, IP67 |
-| SoC / MCU / BT chipset | **Unknown** | Not publicly disclosed by GoBoult; inspect live via GATT `0x180A` if exposed |
-| Hardware / Firmware rev | **Unknown** | Not publicly disclosed; read from Device Information Service (`0x180A`) on hardware |
+| Advertised BLE Name | **Hardware Verified** | **`GOBOULT Watch RP`** (`F1:5E:5C:1E:79:46`) |
+| Manufacturer (`0x2A29`) | **Hardware Verified** | **`MOYOUNG-V2`** (Shenzhen MoYoung / Crrepa ecosystem) |
+| Firmware Rev (`0x2A26`) | **Hardware Verified** | **`JLQFNGCCGNSSOAR1.1`** (`JL` prefix indicates JieLi SoC family) |
+| Software Rev (`0x2A28`) | **Hardware Verified** | **`MOY-BT02-2.0.0`** |
+| Serial Number (`0x2A25`) | **Hardware Verified** | `3E8F94DE` |
+| Battery (`0x2A19`) | **Hardware Verified** | Live readable & notify-capable (tested at `94%`) |
+| Primary Vendor Service | **Hardware Verified** | **`0xFEEA`** (`FEE1` read/notify, `FEE2` write, `FEE3` notify, `FEE4` read, `FEE5` bulk write, `FEE6` write) |
+| Auxiliary Vendor Service | **Hardware Verified** | **`0xFEE7`** (`FEC9` read, `FEA1` read/notify) |
+| Companion Android Package | Confirmed | `com.crrepa.band.boultfit` |
 
 ---
 
