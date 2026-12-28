@@ -116,6 +116,7 @@ object MoYoungWallpaperTransfer {
             delay(35L) // Match captured delay between ACK and first 0xFEE5 packet
 
             val totalChunks = (payload.size + CHUNK_SIZE - 1) / CHUNK_SIZE
+            var loggedFirstDataPkt = false
             for (chunkIdx in 0 until totalChunks) {
                 val start = chunkIdx * CHUNK_SIZE
                 val end = minOf(start + CHUNK_SIZE, payload.size)
@@ -125,6 +126,10 @@ object MoYoungWallpaperTransfer {
                     val pktEnd = minOf(pos + packetSize, end)
                     val slice = payload.copyOfRange(pos, pktEnd)
                     val ok = gattClient.writeDataPacketNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE5, slice)
+                    if (!loggedFirstDataPkt) {
+                        loggedFirstDataPkt = true
+                        gattClient.logTransfer("TX 0xFEE5 pkt#0 len=${slice.size}B ok=$ok")
+                    }
                     if (!ok) {
                         onProgress(DirectTransferProgress.Failed("BLE write failed at chunk ${chunkIdx + 1}/$totalChunks."))
                         return
@@ -135,11 +140,21 @@ object MoYoungWallpaperTransfer {
                 val pct = (((chunkIdx + 1).toFloat() / totalChunks) * 100f).toInt().coerceIn(0, 100)
                 onProgress(DirectTransferProgress.Transferring(pct, chunkIdx + 1, totalChunks))
 
-                // After each chunk, wait for watch ACK (0x00xx or 0xFFFF on completion)
+                // After each chunk, wait for watch ACK (0x00xx or 0xFFFF on completion/abort)
                 val ack = waitForAck(gattClient, stage = "chunk ${chunkIdx + 1}/$totalChunks ACK") { pkt ->
                     isWallpaperOpcode(pkt)
                 }
-                if (chunkIdx == totalChunks - 1 && isCompleteAck(ack)) {
+                if (isCompleteAck(ack)) {
+                    if (chunkIdx < totalChunks - 1) {
+                        val hex = ack.joinToString("") { "%02x".format(it) }
+                        gattClient.logTransfer("ABORTED by watch at chunk ${chunkIdx + 1}/$totalChunks: $hex (pktSize=${packetSize}B)")
+                        onProgress(
+                            DirectTransferProgress.Failed(
+                                "Watch aborted at chunk ${chunkIdx + 1}/$totalChunks ($hex, pkt=${packetSize}B). Check BLE Log."
+                            )
+                        )
+                        return
+                    }
                     break
                 }
                 if (chunkIdx == totalChunks - 1) {

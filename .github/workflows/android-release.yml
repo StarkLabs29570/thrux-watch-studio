@@ -45,30 +45,29 @@ jobs:
 
       - name: Prepare APK artifact
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.2-debug.apk
-          ls -lh ThruxWatchStudio-v3.0.2-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.3-debug.apk
+          ls -lh ThruxWatchStudio-v3.0.3-debug.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: ThruxWatchStudio-debug-apk
-          path: ThruxWatchStudio-v3.0.2-debug.apk
+          path: ThruxWatchStudio-v3.0.3-debug.apk
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.2' }}
-          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.2' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.3' }}
+          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.3' }}
           body: |
-            Automated build of **Thrux Watch Studio v3.0.2** for Android (minSdk 26 / targetSdk 35).
+            Automated build of **Thrux Watch Studio v3.0.3** for Android (minSdk 26 / targetSdk 35).
 
-            ### Fixes in v3.0.2
-            - Sends the captured **`0x38` watch-face config frame** 230 ms before `START` (`0x6E`), matching the exact GOBOULT Fit HCI capture sequence.
-            - Filters noisy `0xF9` / `0xFA` keepalive notifications out of the **BLE Diagnostic Log** so transfer `TX`/`RX`/`TIMEOUT` lines stay visible.
-            - Added a one-tap **`Copy BLE Log`** button in **Device Manager** and expanded visible log lines from 12 to 25.
+            ### Fixes in v3.0.3
+            - Requests **MTU 517** (matching Android 14+ & GOBOULT Fit) instead of 247, and logs the exact `MTU`, `status`, `packetSize`, and first `0xFEE5` packet length/result.
+            - Detects premature watch abort packets (`feea20096effff0000`) immediately instead of treating them as a chunk ACK and hanging for 10 seconds.
 
             ### Included Asset
-            - `ThruxWatchStudio-v3.0.2-debug.apk` — Installable debug APK built from source.
-          files: ThruxWatchStudio-v3.0.2-debug.apk
+            - `ThruxWatchStudio-v3.0.3-debug.apk` — Installable debug APK built from source.
+          files: ThruxWatchStudio-v3.0.3-debug.apk
           draft: false
           prerelease: false

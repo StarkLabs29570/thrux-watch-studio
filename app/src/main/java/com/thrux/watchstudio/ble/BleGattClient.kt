@@ -166,7 +166,9 @@ class BleGattClient(private val context: Context) {
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 negotiatedMtu = mtu
-                log("Negotiated MTU=$mtu (max payload=${(mtu - 3).coerceAtLeast(20)} bytes)")
+                log("Negotiated MTU=$mtu (status=OK, max payload=${(mtu - 3).coerceAtLeast(20)} B)")
+            } else {
+                log("MTU request failed (status=$status, keeping MTU=$negotiatedMtu)")
             }
             mtuDeferred?.complete(negotiatedMtu)
         }
@@ -236,10 +238,16 @@ class BleGattClient(private val context: Context) {
         drainFee3Queue()
         runCatching { activeGatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
 
-        // 1. Request high MTU (247 -> 244 bytes ATT payload, matching GOBOULT Fit)
+        // 1. Request MTU 517 (matches Android 14+ & GOBOULT Fit HCI capture)
         mtuDeferred = CompletableDeferred()
-        if (runCatching { activeGatt.requestMtu(247) }.getOrDefault(false)) {
-            withTimeoutOrNull(3000L) { mtuDeferred?.await() }
+        val mtuReqStarted = runCatching { activeGatt.requestMtu(517) }.getOrDefault(false)
+        if (mtuReqStarted) {
+            val result = withTimeoutOrNull(3000L) { mtuDeferred?.await() }
+            if (result == null) {
+                log("MTU request timed out (using MTU=$negotiatedMtu)")
+            }
+        } else {
+            log("requestMtu(517) returned false (using MTU=$negotiatedMtu)")
         }
 
         // 2. Enable NOTIFY on 0xFEE3 (ACK channel) and wait for CCCD write confirmation
@@ -263,7 +271,9 @@ class BleGattClient(private val context: Context) {
             }
         }
         delay(200L)
-        return (negotiatedMtu - 3).coerceIn(20, 244)
+        val packetSize = (negotiatedMtu - 3).coerceIn(20, 244)
+        log("Transfer channel ready: MTU=$negotiatedMtu, packetSize=$packetSize B")
+        return packetSize
     }
 
     @SuppressLint("MissingPermission")
