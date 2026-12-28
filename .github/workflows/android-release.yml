@@ -1,0 +1,66 @@
+name: Build Android APK & Publish Release
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare APK artifact
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v1.0.0-debug.apk
+          ls -lh ThruxWatchStudio-v1.0.0-debug.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ThruxWatchStudio-debug-apk
+          path: ThruxWatchStudio-v1.0.0-debug.apk
+
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+          body: |
+            Automated build of **Thrux Watch Studio** for Android (minSdk 26 / targetSdk 35).
+
+            ### Included Asset
+            - `ThruxWatchStudio-v1.0.0-debug.apk` — Installable debug APK built from source.
+
+            ### GOBOULT Thrux Note
+            Export your design as a **360×360 PNG/JPEG (GOBOULT Fit Wallpaper)** and import it via **GOBOULT Fit → Device → Dial Library → Custom / DIY Watch Face**. Direct BLE watch-face pushing is intentionally blocked because the watch uses a closed proprietary protocol.
+          files: ThruxWatchStudio-v1.0.0-debug.apk
+          draft: false
+          prerelease: false

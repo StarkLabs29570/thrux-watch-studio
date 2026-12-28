@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Thrux Watch Studio</string>
+    <string name="target_device_name">GOBOULT Thrux</string>
+    <string name="companion_app_name">GOBOULT Fit</string>
+</resources>
