@@ -88,8 +88,21 @@ object MoYoungWallpaperTransfer {
             onProgress(DirectTransferProgress.Preparing("Negotiating BLE MTU & notifications…"))
             val packetSize = gattClient.prepareMoYoungTransferChannel()
 
-            onProgress(DirectTransferProgress.Preparing("Starting wallpaper transfer…"))
+            onProgress(DirectTransferProgress.Preparing("Sending watch-face config & START…"))
             gattClient.drainFee3Queue()
+
+            // Match captured GOBOULT Fit sequence: send 0x38 config frame ~220ms before START (0x6E)
+            val configCmd = byteArrayOf(
+                0xFE.toByte(), 0xEA.toByte(), 0x20, 0x2A, 0x38,
+                0x00, 0x01, 0x04, 0xFF.toByte(), 0xFF.toByte(),
+                0x05, 0x07, 0x0C, 0x08, 0x0F, 0x0F, 0x07, 0x0D,
+                0x06, 0x02, 0x08, 0x0D, 0x0C, 0x03, 0x0D, 0x0C,
+                0x08, 0x0B, 0x0C, 0x03, 0x05, 0x02, 0x07, 0x00,
+                0x06, 0x0A, 0x01, 0x07, 0x07, 0x0F, 0x06, 0x04
+            )
+            gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, configCmd)
+            delay(230L)
+
             val startCmd = buildStartCommand(payload.size)
             val startSent = gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, startCmd)
             if (!startSent) {

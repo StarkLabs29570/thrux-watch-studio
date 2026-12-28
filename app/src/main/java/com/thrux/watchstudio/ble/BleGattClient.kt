@@ -195,7 +195,11 @@ class BleGattClient(private val context: Context) {
         val uuid = characteristic.uuid.toString().lowercase()
         if (uuid == KnownGattUuids.CHAR_MOYOUNG_FEE3) {
             val copy = value.copyOf()
-            log("RX 0xFEE3: ${copy.joinToString("") { "%02x".format(it) }}")
+            val isNoisyKeepalive = copy.size == 7 &&
+                (copy[4].toInt() and 0xFF) in listOf(0xF9, 0xFA)
+            if (!isNoisyKeepalive) {
+                log("RX 0xFEE3: ${copy.joinToString("") { "%02x".format(it) }}")
+            }
             fee3Channel.trySend(copy)
         } else if (uuid == KnownGattUuids.CHAR_BATTERY_LEVEL && value.isNotEmpty()) {
             val pct = value[0].toInt() and 0xFF

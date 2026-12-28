@@ -380,8 +380,25 @@ fun DeviceManagerScreen(
         if (bleState.diagnosticLog.isNotEmpty()) {
             item {
                 PanelCard {
-                    SectionHeader(title = "BLE Diagnostic Log")
-                    bleState.diagnosticLog.takeLast(12).forEach { line ->
+                    SectionHeader(title = "BLE Diagnostic Log (${bleState.diagnosticLog.size})")
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "Thrux BLE Log",
+                                    bleState.diagnosticLog.joinToString("\n")
+                                )
+                            )
+                            copiedMessage = "Copied ${bleState.diagnosticLog.size} log lines to clipboard."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Copy BLE Log")
+                    }
+                    bleState.diagnosticLog.takeLast(25).forEach { line ->
                         Text(
                             text = line,
                             style = MaterialTheme.typography.labelSmall,
