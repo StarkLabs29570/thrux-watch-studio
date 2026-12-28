@@ -10,12 +10,10 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,8 +31,8 @@ class BleGattClient(private val context: Context) {
     private val _session = MutableStateFlow(BleSessionState())
     val session: StateFlow<BleSessionState> = _session.asStateFlow()
 
-    private val _fee3Notifications = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
-    val fee3Notifications: SharedFlow<ByteArray> = _fee3Notifications.asSharedFlow()
+    // Unbounded FIFO channel prevents ever dropping fast 0xFEE3 ACKs between TX and receive
+    val fee3Channel = Channel<ByteArray>(capacity = Channel.UNLIMITED)
 
     private var gatt: BluetoothGatt? = null
     private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
@@ -42,6 +40,7 @@ class BleGattClient(private val context: Context) {
     private var negotiatedMtu = 23
     private var mtuDeferred: CompletableDeferred<Int>? = null
     private var descriptorWriteDeferred: CompletableDeferred<Boolean>? = null
+    private var charWriteDeferred: CompletableDeferred<Boolean>? = null
 
     private val cccdUuid: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
@@ -179,6 +178,14 @@ class BleGattClient(private val context: Context) {
         ) {
             descriptorWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            charWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
+        }
     }
 
     private fun handleCharacteristicChanged(
@@ -187,11 +194,23 @@ class BleGattClient(private val context: Context) {
     ) {
         val uuid = characteristic.uuid.toString().lowercase()
         if (uuid == KnownGattUuids.CHAR_MOYOUNG_FEE3) {
-            _fee3Notifications.tryEmit(value.copyOf())
+            val copy = value.copyOf()
+            log("RX 0xFEE3: ${copy.joinToString("") { "%02x".format(it) }}")
+            fee3Channel.trySend(copy)
         } else if (uuid == KnownGattUuids.CHAR_BATTERY_LEVEL && value.isNotEmpty()) {
             val pct = value[0].toInt() and 0xFF
             _session.update { it.copy(deviceInfo = it.deviceInfo.copy(batteryLevelPercent = pct)) }
         }
+    }
+
+    fun drainFee3Queue() {
+        while (fee3Channel.tryReceive().isSuccess) {
+            // discard stale notifications before starting a new transfer
+        }
+    }
+
+    fun logTransfer(message: String) {
+        log(message)
     }
 
     fun hasMoYoungTransferCharacteristics(): Boolean {
@@ -209,30 +228,37 @@ class BleGattClient(private val context: Context) {
     suspend fun prepareMoYoungTransferChannel(): Int {
         val activeGatt = gatt ?: error("GATT not connected.")
 
+        // 0. Drain any stale notifications & boost connection interval for bulk transfer
+        drainFee3Queue()
+        runCatching { activeGatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
+
         // 1. Request high MTU (247 -> 244 bytes ATT payload, matching GOBOULT Fit)
         mtuDeferred = CompletableDeferred()
         if (runCatching { activeGatt.requestMtu(247) }.getOrDefault(false)) {
             withTimeoutOrNull(3000L) { mtuDeferred?.await() }
         }
 
-        // 2. Enable NOTIFY on 0xFEE3 (ACK channel)
+        // 2. Enable NOTIFY on 0xFEE3 (ACK channel) and wait for CCCD write confirmation
         val fee3 = findCharacteristic(KnownGattUuids.CHAR_MOYOUNG_FEE3)
             ?: error("0xFEE3 notification characteristic missing.")
         activeGatt.setCharacteristicNotification(fee3, true)
         val cccd = fee3.getDescriptor(cccdUuid)
         if (cccd != null) {
             descriptorWriteDeferred = CompletableDeferred()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                activeGatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activeGatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ==
+                    android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 @Suppress("DEPRECATION")
                 activeGatt.writeDescriptor(cccd)
             }
-            withTimeoutOrNull(3000L) { descriptorWriteDeferred?.await() }
+            if (ok) {
+                withTimeoutOrNull(3000L) { descriptorWriteDeferred?.await() }
+            }
         }
-        delay(120L)
+        delay(200L)
         return (negotiatedMtu - 3).coerceIn(20, 244)
     }
 
@@ -240,6 +266,7 @@ class BleGattClient(private val context: Context) {
     fun writeCommandNoResp(uuid: String, data: ByteArray): Boolean {
         val activeGatt = gatt ?: return false
         val ch = findCharacteristic(uuid) ?: return false
+        log("TX $uuid: ${data.joinToString("") { "%02x".format(it) }}")
         return writeBytesNoResp(activeGatt, ch, data)
     }
 
@@ -248,13 +275,16 @@ class BleGattClient(private val context: Context) {
         val activeGatt = gatt ?: return false
         val ch = findCharacteristic(uuid) ?: return false
         var attempt = 0
-        while (attempt < 20) {
+        while (attempt < 25) {
+            charWriteDeferred = CompletableDeferred()
             if (writeBytesNoResp(activeGatt, ch, data)) {
-                delay(6L) // Safe pacing for JieLi BLE controller buffers
+                // Match captured GOBOULT Fit pacing (~28ms per 244B packet on JieLi BLE controller)
+                withTimeoutOrNull(120L) { charWriteDeferred?.await() }
+                delay(28L)
                 return true
             }
             attempt++
-            delay(15L)
+            delay(20L)
         }
         return false
     }

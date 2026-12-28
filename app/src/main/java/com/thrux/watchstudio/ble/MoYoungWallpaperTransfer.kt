@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -89,11 +89,18 @@ object MoYoungWallpaperTransfer {
             val packetSize = gattClient.prepareMoYoungTransferChannel()
 
             onProgress(DirectTransferProgress.Preparing("Starting wallpaper transfer…"))
+            gattClient.drainFee3Queue()
             val startCmd = buildStartCommand(payload.size)
-            gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, startCmd)
+            val startSent = gattClient.writeCommandNoResp(KnownGattUuids.CHAR_MOYOUNG_FEE2, startCmd)
+            if (!startSent) {
+                onProgress(DirectTransferProgress.Failed("Failed to write START command to 0xFEE2."))
+                return
+            }
 
-            // Wait for initial ACK (FE EA 20 07 6E 00 00)
-            waitForAck(gattClient) { pkt -> isWallpaperOpcode(pkt) }
+            // Wait for initial ACK (FE EA 20 07 6E 00 00) from FIFO channel — cannot be missed!
+            onProgress(DirectTransferProgress.Preparing("Waiting for watch ready ACK (0xFEE3)…"))
+            waitForAck(gattClient, stage = "START ACK (chunk 0)") { pkt -> isWallpaperOpcode(pkt) }
+            delay(35L) // Match captured delay between ACK and first 0xFEE5 packet
 
             val totalChunks = (payload.size + CHUNK_SIZE - 1) / CHUNK_SIZE
             for (chunkIdx in 0 until totalChunks) {
@@ -116,15 +123,18 @@ object MoYoungWallpaperTransfer {
                 onProgress(DirectTransferProgress.Transferring(pct, chunkIdx + 1, totalChunks))
 
                 // After each chunk, wait for watch ACK (0x00xx or 0xFFFF on completion)
-                val ack = waitForAck(gattClient) { pkt -> isWallpaperOpcode(pkt) }
+                val ack = waitForAck(gattClient, stage = "chunk ${chunkIdx + 1}/$totalChunks ACK") { pkt ->
+                    isWallpaperOpcode(pkt)
+                }
                 if (chunkIdx == totalChunks - 1 && isCompleteAck(ack)) {
                     break
                 }
                 if (chunkIdx == totalChunks - 1) {
-                    // Sometimes the watch sends the chunk index ACK first, then FF FF
                     runCatching {
-                        waitForAck(gattClient) { pkt -> isCompleteAck(pkt) }
+                        waitForAck(gattClient, stage = "final completion ACK") { pkt -> isCompleteAck(pkt) }
                     }
+                } else {
+                    delay(30L)
                 }
             }
 
@@ -170,9 +180,22 @@ object MoYoungWallpaperTransfer {
 
     private suspend fun waitForAck(
         gattClient: BleGattClient,
+        stage: String,
         predicate: (ByteArray) -> Boolean
-    ): ByteArray = withTimeout(ACK_TIMEOUT_MS) {
-        gattClient.fee3Notifications.first { predicate(it) }
+    ): ByteArray {
+        return try {
+            withTimeout(ACK_TIMEOUT_MS) {
+                while (true) {
+                    val pkt = gattClient.fee3Channel.receive()
+                    if (predicate(pkt)) return@withTimeout pkt
+                }
+                @Suppress("UNREACHABLE_CODE")
+                ByteArray(0)
+            }
+        } catch (err: Exception) {
+            gattClient.logTransfer("TIMEOUT waiting for $stage")
+            throw IllegalStateException("Timed out waiting for watch $stage (check BLE Diagnostic Log).")
+        }
     }
 
     private fun createCircularBitmap(src: Bitmap, targetSize: Int): Bitmap {

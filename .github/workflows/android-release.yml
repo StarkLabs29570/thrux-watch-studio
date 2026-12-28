@@ -45,32 +45,30 @@ jobs:
 
       - name: Prepare APK artifact
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.0-debug.apk
-          ls -lh ThruxWatchStudio-v3.0.0-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ThruxWatchStudio-v3.0.1-debug.apk
+          ls -lh ThruxWatchStudio-v3.0.1-debug.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: ThruxWatchStudio-debug-apk
-          path: ThruxWatchStudio-v3.0.0-debug.apk
+          path: ThruxWatchStudio-v3.0.1-debug.apk
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.0' }}
-          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.0' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.1' }}
+          name: Thrux Watch Studio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v3.0.1' }}
           body: |
-            Automated build of **Thrux Watch Studio v3.0.0** for Android (minSdk 26 / targetSdk 35).
+            Automated build of **Thrux Watch Studio v3.0.1** for Android (minSdk 26 / targetSdk 35).
 
-            ### What's New in v3.0.0 — DIRECT BLE WALLPAPER PUSH
-            Implemented and verified directly from a real `btsnoop_hci.log` capture on **GOBOULT Watch RP** (`MOYOUNG-V2`, firmware `JLQFNGCCGNSSOAR1.1`, software `MOY-BT02-2.0.0`):
-            - **Direct `Push to Watch` button** right in the Watch Face Editor — sends your clean 360×360 wallpaper directly over BLE with a live progress bar (**no gallery download, no GOBOULT Fit needed**).
-            - Encodes exact **`339,200`-byte (`0x00052D00`)** payload: **360×360** circular-masked **Big-Endian RGB565** (`259,200` B) + **200×200** preview thumbnail (`80,000` B).
-            - Uses verified **`0xFEEA`** handshake: `START` on `0xFEE2` (`FE EA 20 09 6E 00 05 2D 00`), 8,192-byte chunked stream on `0xFEE5` (MTU 247 → 244 B packets), per-chunk ACKs on `0xFEE3`, and `FINISH` commit (`FE EA 20 09 6E 00 00 00 00`).
-            - Save-to-Gallery and GOBOULT Fit launcher remain available as backup options.
+            ### Fixes in v3.0.1 (Direct BLE Push)
+            - Replaced `MutableSharedFlow` with an unbounded FIFO `Channel` for `0xFEE3` ACKs so fast watch responses can never be dropped.
+            - Matched the captured **GOBOULT Fit** BLE pacing (**28 ms** per 244-byte `0xFEE5` packet + **35 ms** after ACK) with `CONNECTION_PRIORITY_HIGH` and `onCharacteristicWrite` flow control.
+            - Added exact TX/RX hex logging for `0xFEE2` and `0xFEE3` into the Device Manager **BLE Diagnostic Log**, plus stage-specific timeout messages.
 
             ### Included Asset
-            - `ThruxWatchStudio-v3.0.0-debug.apk` — Installable debug APK built from source.
-          files: ThruxWatchStudio-v3.0.0-debug.apk
+            - `ThruxWatchStudio-v3.0.1-debug.apk` — Installable debug APK built from source.
+          files: ThruxWatchStudio-v3.0.1-debug.apk
           draft: false
           prerelease: false
